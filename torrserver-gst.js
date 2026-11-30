@@ -1,4 +1,288 @@
 (function () {
     'use strict';
-    console.log('[TorrServer GST TEST] Hello World!');
+
+    var PLUGIN = 'torrserver_gst';
+    if (window[PLUGIN + '_ready']) return;
+    window[PLUGIN + '_ready'] = true;
+
+    var active = null;
+
+    function log() {
+        var args = Array.prototype.slice.call(arguments);
+        args.unshift('[TorrServer GST]');
+        console.log.apply(console, args);
+    }
+
+    function setting(name, fallback) {
+        var value = Lampa.Storage.field(PLUGIN + '_' + name);
+        return value === undefined || value === null ? fallback : value;
+    }
+
+    function serverUrl() {
+        return String(setting('server', '') || '').trim().replace(/\/+$/, '');
+    }
+
+    function getAudioList(data) {
+        if (!data) return [];
+        var list = [];
+
+        if (Array.isArray(data.audio)) list = data.audio;
+        else if (Array.isArray(data.audio_tracks)) list = data.audio_tracks;
+        else if (Array.isArray(data.streams)) {
+            list = data.streams.filter(function (item) {
+                return item && (item.codec_type === 'audio' || item.type === 'audio');
+            });
+        } else if (Array.isArray(data.tracks)) {
+            list = data.tracks.filter(function (item) {
+                return item && (item.codec_type === 'audio' || item.type === 'audio' || item.kind === 'audio');
+            });
+        }
+
+        return list;
+    }
+
+    function trackTitle(track, index) {
+        var tags = track.tags || {};
+        return track.title || tags.title || tags.handler_name ||
+            track.label || ('Аудиодорожка ' + (index + 1));
+    }
+
+    function trackLanguage(track) {
+        var tags = track.tags || {};
+        return track.lang || track.language || tags.language || '';
+    }
+
+    function cleanup() {
+        if (!active) return;
+
+        if (active.network) active.network.clear();
+        if (active.onReady) Lampa.Player.listener.remove('ready', active.onReady);
+        if (active.onDestroy) Lampa.Player.listener.remove('destroy', active.onDestroy);
+        if (active.onVideoError) Lampa.PlayerVideo.listener.remove('error', active.onVideoError);
+
+        active = null;
+    }
+
+    function videoElement() {
+        try {
+            return typeof Lampa.PlayerVideo.video === 'function'
+                ? Lampa.PlayerVideo.video()
+                : Lampa.PlayerVideo.video;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function switchAudio(index) {
+        if (!active || !active.ready || active.fallbackUsed) return;
+
+        var video = videoElement();
+        if (!video) {
+            log('Видеоплеер пока недоступен');
+            return;
+        }
+
+        var current = 0;
+        try {
+            current = video.currentTime || 0;
+        } catch (e) {}
+
+        var wasPaused = !!video.paused;
+        var url = active.base + '/gst/' + encodeURIComponent(active.hash) +
+            '/master.m3u8?index=' + encodeURIComponent(active.fileIndex) +
+            '&audio=' + encodeURIComponent(index);
+
+        active.currentAudio = index;
+        active.usingGst = true;
+        active.switching = true;
+
+        var onMetadata = function () {
+            video.removeEventListener('loadedmetadata', onMetadata);
+            try {
+                if (current > 0 && isFinite(current)) video.currentTime = current;
+            } catch (e) {}
+            active && (active.switching = false);
+
+            if (!wasPaused) {
+                var promise = video.play();
+                if (promise && typeof promise.catch === 'function') {
+                    promise.catch(function (error) {
+                        log('Автовозобновление воспроизведения отклонено', error);
+                    });
+                }
+            }
+        };
+
+        video.addEventListener('loadedmetadata', onMetadata);
+        try {
+            video.pause();
+            video.src = url;
+            video.load();
+        } catch (e) {
+            video.removeEventListener('loadedmetadata', onMetadata);
+            active.switching = false;
+            log('Не удалось переключить поток', e);
+        }
+
+        log('Переключение на аудиодорожку', index, url);
+    }
+
+    function publishTracks(list) {
+        if (!active || !list.length) return;
+
+        var tracks = list.map(function (track, index) {
+            var item = {
+                id: index,
+                index: index,
+                title: trackTitle(track, index),
+                label: trackTitle(track, index),
+                lang: trackLanguage(track),
+                language: trackLanguage(track),
+                selected: index === 0,
+                ghost: true
+            };
+
+            Object.defineProperty(item, 'enabled', {
+                configurable: true,
+                get: function () {
+                    return !!active && active.currentAudio === index;
+                },
+                set: function (enabled) {
+                    if (enabled && active && active.currentAudio !== index) {
+                        switchAudio(index);
+                    }
+                }
+            });
+
+            return item;
+        });
+
+        active.currentAudio = 0;
+        Lampa.PlayerPanel.setTracks(tracks);
+        log('Найдено аудиодорожек:', tracks.length);
+
+        // GStreamer автоматически переводит выбранную дорожку в AAC.
+        switchAudio(0);
+    }
+
+    function probe() {
+        if (!active) return;
+
+        var url = active.base + '/gst/' + encodeURIComponent(active.hash) +
+            '/probe?index=' + encodeURIComponent(active.fileIndex);
+
+        active.network = new Lampa.Reguest();
+        active.network.timeout(15000);
+        active.network.silent(url, function (result) {
+            if (!active) return;
+
+            var list = getAudioList(result);
+            if (!list.length) {
+                log('В ответе probe не найден список аудиодорожек', result);
+                return;
+            }
+
+            active.audioList = list;
+            if (active.ready) publishTracks(list);
+        }, function (xhr, status) {
+            if (!active) return;
+            log('Не удалось получить список дорожек:', active.network.errorDecode(xhr, status));
+        });
+    }
+
+    function onPlayerStart(data) {
+        cleanup();
+
+        if (!setting('enabled', false)) return;
+        if (!data || !data.torrent_hash) return;
+
+        var base = serverUrl();
+        if (!base) {
+            log('Укажите адрес GStreamer TorrServer в настройках плагина');
+            return;
+        }
+
+        var fileIndex = parseInt(data.id, 10);
+        if (!isFinite(fileIndex) || fileIndex < 0) fileIndex = 0;
+
+        active = {
+            base: base,
+            hash: String(data.torrent_hash),
+            fileIndex: fileIndex,
+            originalUrl: data.url || '',
+            ready: false,
+            currentAudio: -1,
+            usingGst: false,
+            switching: false,
+            fallbackUsed: false,
+            network: null
+        };
+
+        active.onReady = function () {
+            if (!active) return;
+            active.ready = true;
+            if (active.audioList) publishTracks(active.audioList);
+        };
+
+        active.onDestroy = cleanup;
+
+        active.onVideoError = function (event) {
+            if (!active || !active.usingGst || active.fallbackUsed || !active.originalUrl) return;
+
+            active.fallbackUsed = true;
+            active.usingGst = false;
+            var video = videoElement();
+            if (!video) return;
+
+            log('GStreamer-поток завершился ошибкой; возвращаю исходный поток', event);
+            try {
+                video.src = active.originalUrl;
+                video.load();
+                video.play();
+            } catch (e) {
+                log('Не удалось восстановить исходный поток', e);
+            }
+        };
+
+        Lampa.Player.listener.follow('ready', active.onReady);
+        Lampa.Player.listener.follow('destroy', active.onDestroy);
+        Lampa.PlayerVideo.listener.follow('error', active.onVideoError);
+
+        probe();
+        log('Торрент обнаружен:', active.hash, 'файл:', active.fileIndex);
+    }
+
+    function init() {
+        Lampa.SettingsApi.addComponent({
+            component: PLUGIN,
+            name: 'TorrServer GStreamer',
+            icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16v3H4zm0 6h16v3H4zm0 6h10v3H4z"/></svg>'
+        });
+
+        Lampa.SettingsApi.addParam({
+            component: PLUGIN,
+            param: { name: PLUGIN + '_enabled', type: 'trigger', default: false },
+            field: {
+                name: 'Включить обработку DTS → AAC',
+                description: 'Плагин будет использовать GStreamer для воспроизведения торрентов.'
+            }
+        });
+
+        Lampa.SettingsApi.addParam({
+            component: PLUGIN,
+            param: { name: PLUGIN + '_server', type: 'input', default: '' },
+            field: {
+                name: 'Адрес GStreamer TorrServer',
+                description: 'Например: http://192.168.31.10:8091'
+            }
+        });
+
+        Lampa.Player.listener.follow('start', onPlayerStart);
+        log('Плагин загружен');
+    }
+
+    if (window.appready) init();
+    else Lampa.Listener.follow('app', function (event) {
+        if (event.type === 'ready') init();
+    });
 })();
