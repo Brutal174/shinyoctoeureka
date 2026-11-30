@@ -144,8 +144,16 @@
                 label: trackTitle(track, index),
                 lang: trackLanguage(track),
                 language: trackLanguage(track),
-                selected: index === 0,
-                ghost: true
+                selected: false,
+                ghost: true,
+                // Lampa вызывает onSelect после выбора пункта меню.
+                // Используем этот штатный callback для переключения HLS-потока.
+                onSelect: function () {
+                    if (active) {
+                        log('Пользователь выбрал аудиодорожку GStreamer:', index);
+                        switchAudio(index);
+                    }
+                }
             };
 
             Object.defineProperty(item, 'enabled', {
@@ -153,10 +161,9 @@
                 get: function () {
                     return !!active && active.currentAudio === index;
                 },
-                set: function (enabled) {
-                    if (enabled && active && active.currentAudio !== index) {
-                        switchAudio(index);
-                    }
+                set: function () {
+                    // Состояние выбора обновляет PlayerPanel; запуск потока
+                    // выполняется отдельно через onSelect.
                 }
             });
 
@@ -165,7 +172,7 @@
 
         // Отмечаем первую виртуальную дорожку выбранной для корректного
         // отображения списка, но не меняем источник видео автоматически.
-        active.currentAudio = 0;
+        active.currentAudio = -1;
         Lampa.PlayerPanel.setTracks(tracks);
         log('Найдено аудиодорожек:', tracks.length);
     }
