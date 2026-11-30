@@ -161,12 +161,11 @@
             return item;
         });
 
-        active.currentAudio = 0;
+        // Пока не переключаем источник автоматически: сначала даём штатному
+        // потоку начать воспроизведение. Переключение выполняется по выбору пользователя.
+        active.currentAudio = -1;
         Lampa.PlayerPanel.setTracks(tracks);
         log('Найдено аудиодорожек:', tracks.length);
-
-        // GStreamer автоматически переводит выбранную дорожку в AAC.
-        switchAudio(0);
     }
 
     function probe() {
