@@ -88,6 +88,8 @@
         var video = videoElement();
         var lampaTracks = null;
         var avplayTracks = null;
+        var currentStreams = null;
+        var avplayState = null;
 
         try {
             if (video) lampaTracks = video.audioTracks;
@@ -96,32 +98,46 @@
         }
 
         try {
-            if (window.webapis && webapis.avplay &&
-                typeof webapis.avplay.getTotalTrackInfo === 'function') {
-                avplayTracks = webapis.avplay.getTotalTrackInfo();
+            if (window.webapis && webapis.avplay) {
+                avplayState = typeof webapis.avplay.getState === 'function'
+                    ? webapis.avplay.getState() : 'getState недоступен';
+                currentStreams = typeof webapis.avplay.getCurrentStreamInfo === 'function'
+                    ? webapis.avplay.getCurrentStreamInfo() : 'getCurrentStreamInfo недоступен';
+                avplayTracks = typeof webapis.avplay.getTotalTrackInfo === 'function'
+                    ? webapis.avplay.getTotalTrackInfo() : 'getTotalTrackInfo недоступен';
             } else {
-                avplayTracks = 'AVPlay API недоступен';
+                avplayState = 'AVPlay API недоступен';
             }
         } catch (e) {
             avplayTracks = 'ERROR: ' + String(e);
         }
 
+        log('Диагностика состояния Samsung AVPlay getState:', avplayState);
+        log('Диагностика текущего потока Samsung AVPlay getCurrentStreamInfo:', currentStreams);
+        log('Диагностика всех дорожек Samsung AVPlay getTotalTrackInfo:', avplayTracks);
         log('Диагностика аудиодорожек Lampa video.audioTracks:', lampaTracks);
-        log('Диагностика аудиодорожек Samsung AVPlay getTotalTrackInfo:', avplayTracks);
 
         var summary = [];
+        if (Array.isArray(currentStreams)) {
+            currentStreams.forEach(function (track) {
+                if (track && String(track.type || '').toLowerCase() === 'audio') {
+                    summary.push('current audio#' + track.index +
+                        (track.extra_info ? ' ' + track.extra_info : ''));
+                }
+            });
+        }
         if (Array.isArray(avplayTracks)) {
             avplayTracks.forEach(function (track) {
                 if (track && String(track.type || '').toLowerCase() === 'audio') {
-                    summary.push('audio#' + track.index +
+                    summary.push('available audio#' + track.index +
                         (track.extra_info ? ' ' + track.extra_info : ''));
                 }
             });
         }
 
         if (Lampa.Notice && Lampa.Notice.show) {
-            Lampa.Notice.show('GST AVPlay: ' +
-                (summary.length ? summary.join(' | ') : 'аудиодорожки не обнаружены; подробности в консоли'));
+            Lampa.Notice.show('GST AVPlay [' + avplayState + ']: ' +
+                (summary.length ? summary.join(' | ') : 'дорожки не получены; подробности в консоли'));
         }
     }
 
