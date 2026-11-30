@@ -63,6 +63,8 @@
         if (active.onReady) Lampa.Player.listener.remove('ready', active.onReady);
         if (active.onDestroy) Lampa.Player.listener.remove('destroy', active.onDestroy);
         if (active.onVideoError) Lampa.PlayerVideo.listener.remove('error', active.onVideoError);
+        if (active.onVideoTracks) Lampa.PlayerVideo.listener.remove('tracks', active.onVideoTracks);
+        if (active.onCanPlay) Lampa.PlayerVideo.listener.remove('canplay', active.onCanPlay);
 
         active = null;
     }
@@ -229,6 +231,15 @@
 
         active.onDestroy = cleanup;
 
+        // Native player may rebuild its track list after the ready event.
+        // Re-apply virtual tracks after its own track discovery/canplay events.
+        active.onVideoTracks = function () {
+            if (active && active.ready && active.audioList) publishTracks(active.audioList);
+        };
+        active.onCanPlay = function () {
+            if (active && active.ready && active.audioList) publishTracks(active.audioList);
+        };
+
         active.onVideoError = function (event) {
             if (!active || !active.usingGst || active.fallbackUsed || !active.originalUrl) return;
 
@@ -250,6 +261,8 @@
         Lampa.Player.listener.follow('ready', active.onReady);
         Lampa.Player.listener.follow('destroy', active.onDestroy);
         Lampa.PlayerVideo.listener.follow('error', active.onVideoError);
+        Lampa.PlayerVideo.listener.follow('tracks', active.onVideoTracks);
+        Lampa.PlayerVideo.listener.follow('canplay', active.onCanPlay);
 
         probe();
         log('Торрент обнаружен:', active.hash, 'файл:', active.fileIndex);
