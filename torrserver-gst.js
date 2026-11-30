@@ -60,6 +60,10 @@
         if (!active) return;
 
         if (active.network) active.network.clear();
+        var video = videoElement();
+        if (video && active.switchMetadataHandler) {
+            video.removeEventListener('loadedmetadata', active.switchMetadataHandler);
+        }
         if (active.onReady) Lampa.Player.listener.remove('ready', active.onReady);
         if (active.onDestroy) Lampa.Player.listener.remove('destroy', active.onDestroy);
         if (active.onVideoError) Lampa.PlayerVideo.listener.remove('error', active.onVideoError);
@@ -170,9 +174,8 @@
             return item;
         });
 
-        // Отмечаем первую виртуальную дорожку выбранной для корректного
-        // отображения списка, но не меняем источник видео автоматически.
-        active.currentAudio = -1;
+        // Не сбрасываем currentAudio при повторной публикации списка:
+        // Lampa повторно запрашивает дорожки после canplay и tracks.
         Lampa.PlayerPanel.setTracks(tracks);
         log('Найдено аудиодорожек:', tracks.length);
     }
