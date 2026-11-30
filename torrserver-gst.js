@@ -250,6 +250,9 @@
 
         probe();
         log('Торрент обнаружен:', active.hash, 'файл:', active.fileIndex);
+        if (Lampa.Notice && typeof Lampa.Notice.show === 'function') {
+            Lampa.Notice.show('GST диагностика: hash=' + active.hash + ' index=' + active.fileIndex);
+        }
     }
 
     function init() {
