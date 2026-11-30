@@ -182,10 +182,12 @@
             } catch (e) {}
 
             active.switching = false;
-            log('Новый HLS-поток загружен для аудиодорожки', index);
+            log('Событие loadeddata получено после запроса аудиодорожки', index);
+            log('Фактический URL после переключения:', newVideo && newVideo.src ? newVideo.src : '(src недоступен)');
             if (Lampa.Notice && Lampa.Notice.show) {
-                Lampa.Notice.show('GST: поток дорожки ' + (index + 1) + ' загружен');
+                Lampa.Notice.show('GST: поток дорожки ' + (index + 1) + ' загружен; проверяю AVPlay');
             }
+            diagnoseAudioTracks();
         };
 
         Lampa.PlayerVideo.listener.follow('loadeddata', active.onSwitchLoadedData);
