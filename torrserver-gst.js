@@ -133,6 +133,14 @@
         Lampa.PlayerVideo.listener.follow('loadeddata', active.onSwitchLoadedData);
 
         try {
+            // На Samsung Tizen PlayerVideo.url() создаёт новый AVPlay,
+            // но не закрывает предыдущий. Закрываем старый системный объект
+            // штатным методом Tizen до открытия нового HLS URL.
+            if (video && typeof video.destroy === 'function') {
+                log('Закрываю предыдущий системный видеоплеер перед переключением');
+                video.destroy();
+            }
+
             Lampa.PlayerVideo.url(url);
         } catch (e) {
             Lampa.PlayerVideo.listener.remove('loadeddata', active.onSwitchLoadedData);
