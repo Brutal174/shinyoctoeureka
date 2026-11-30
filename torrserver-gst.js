@@ -61,8 +61,8 @@
 
         if (active.network) active.network.clear();
         var video = videoElement();
-        if (video && active.switchMetadataHandler) {
-            video.removeEventListener('loadedmetadata', active.switchMetadataHandler);
+        if (active.onSwitchLoadedData) {
+            Lampa.PlayerVideo.listener.remove('loadeddata', active.onSwitchLoadedData);
         }
         if (active.onReady) Lampa.Player.listener.remove('ready', active.onReady);
         if (active.onDestroy) Lampa.Player.listener.remove('destroy', active.onDestroy);
@@ -101,40 +101,50 @@
             '/master.m3u8?index=' + encodeURIComponent(active.fileIndex) +
             '&audio=' + encodeURIComponent(index);
 
-        if (active.switchMetadataHandler) {
-            video.removeEventListener('loadedmetadata', active.switchMetadataHandler);
+        if (active.onSwitchLoadedData) {
+            Lampa.PlayerVideo.listener.remove('loadeddata', active.onSwitchLoadedData);
         }
 
         active.currentAudio = index;
         active.usingGst = true;
         active.switching = true;
 
-        // Используем публичный загрузчик Lampa, а не меняем video.src напрямую:
-        // он корректно пересоздаёт HLS-парсер (если он используется) и запускает поток.
-        active.switchMetadataHandler = function () {
-            video.removeEventListener('loadedmetadata', active.switchMetadataHandler);
-            active.switchMetadataHandler = null;
+        // PlayerVideo.url() создаёт новый video element. Поэтому слушаем
+        // событие через общий listener Lampa, а не на старом HTMLVideoElement.
+        active.onSwitchLoadedData = function () {
+            if (!active || !active.switching) return;
+            Lampa.PlayerVideo.listener.remove('loadeddata', active.onSwitchLoadedData);
+            active.onSwitchLoadedData = null;
 
+            var newVideo = videoElement();
             try {
-                if (current > 0 && isFinite(current)) video.currentTime = current;
+                if (newVideo && current > 0 && isFinite(current)) {
+                    newVideo.currentTime = current;
+                }
             } catch (e) {}
 
-            if (active) active.switching = false;
+            active.switching = false;
             log('Новый HLS-поток загружен для аудиодорожки', index);
+            if (Lampa.Notice && Lampa.Notice.show) {
+                Lampa.Notice.show('GST: поток дорожки ' + (index + 1) + ' загружен');
+            }
         };
 
-        video.addEventListener('loadedmetadata', active.switchMetadataHandler);
+        Lampa.PlayerVideo.listener.follow('loadeddata', active.onSwitchLoadedData);
 
         try {
             Lampa.PlayerVideo.url(url);
         } catch (e) {
-            video.removeEventListener('loadedmetadata', active.switchMetadataHandler);
-            active.switchMetadataHandler = null;
+            Lampa.PlayerVideo.listener.remove('loadeddata', active.onSwitchLoadedData);
+            active.onSwitchLoadedData = null;
             active.switching = false;
             log('Не удалось переключить поток через Lampa.PlayerVideo.url', e);
         }
 
         log('Переключение на аудиодорожку', index, url);
+        if (Lampa.Notice && Lampa.Notice.show) {
+            Lampa.Notice.show('GST: запрошена дорожка ' + (index + 1));
+        }
     }
 
     function publishTracks(list) {
@@ -258,11 +268,12 @@
             var video = videoElement();
             if (!video) return;
 
-            log('GStreamer-поток завершился ошибкой; возвращаю исходный поток', event);
+            log('Ошибка GStreamer-потока; возвращаю исходный поток', event);
+            if (Lampa.Notice && Lampa.Notice.show) {
+                Lampa.Notice.show('GST: ошибка нового потока, возврат к исходному');
+            }
             try {
-                video.src = active.originalUrl;
-                video.load();
-                video.play();
+                Lampa.PlayerVideo.url(active.originalUrl);
             } catch (e) {
                 log('Не удалось восстановить исходный поток', e);
             }
