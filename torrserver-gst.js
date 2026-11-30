@@ -19,7 +19,7 @@
     }
 
     function serverUrl() {
-        return String(setting('server', '') || '').trim().replace(/\/+$/, '');
+        return 'http://192.168.31.100:8091';
     }
 
     function getAudioList(data) {
