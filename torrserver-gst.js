@@ -268,14 +268,7 @@
             }
         });
 
-        Lampa.SettingsApi.addParam({
-            component: PLUGIN,
-            param: { name: PLUGIN + '_server', type: 'input', default: '' },
-            field: {
-                name: 'Адрес GStreamer TorrServer',
-                description: 'Например: http://192.168.31.10:8091'
-            }
-        });
+        // Временный диагностический тест: поле input отключено.
 
         Lampa.Player.listener.follow('start', onPlayerStart);
         log('Плагин загружен');
