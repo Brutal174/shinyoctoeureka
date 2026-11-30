@@ -36,6 +36,10 @@
             list = data.tracks.filter(function (item) {
                 return item && (item.codec_type === 'audio' || item.type === 'audio' || item.kind === 'audio');
             });
+        } else if (Array.isArray(data.Tracks)) {
+            list = data.Tracks.filter(function (item) {
+                return item && String(item.Type || '').toLowerCase() === 'audio';
+            });
         }
 
         return list;
@@ -43,13 +47,13 @@
 
     function trackTitle(track, index) {
         var tags = track.tags || {};
-        return track.title || tags.title || tags.handler_name ||
+        return track.title || track.Title || tags.title || tags.handler_name ||
             track.label || ('Аудиодорожка ' + (index + 1));
     }
 
     function trackLanguage(track) {
         var tags = track.tags || {};
-        return track.lang || track.language || tags.language || '';
+        return track.lang || track.language || track.Language || tags.language || '';
     }
 
     function cleanup() {
