@@ -93,41 +93,41 @@
             current = video.currentTime || 0;
         } catch (e) {}
 
-        var wasPaused = !!video.paused;
         var url = active.base + '/gst/' + encodeURIComponent(active.hash) +
             '/master.m3u8?index=' + encodeURIComponent(active.fileIndex) +
             '&audio=' + encodeURIComponent(index);
+
+        if (active.switchMetadataHandler) {
+            video.removeEventListener('loadedmetadata', active.switchMetadataHandler);
+        }
 
         active.currentAudio = index;
         active.usingGst = true;
         active.switching = true;
 
-        var onMetadata = function () {
-            video.removeEventListener('loadedmetadata', onMetadata);
+        // Используем публичный загрузчик Lampa, а не меняем video.src напрямую:
+        // он корректно пересоздаёт HLS-парсер (если он используется) и запускает поток.
+        active.switchMetadataHandler = function () {
+            video.removeEventListener('loadedmetadata', active.switchMetadataHandler);
+            active.switchMetadataHandler = null;
+
             try {
                 if (current > 0 && isFinite(current)) video.currentTime = current;
             } catch (e) {}
-            active && (active.switching = false);
 
-            if (!wasPaused) {
-                var promise = video.play();
-                if (promise && typeof promise.catch === 'function') {
-                    promise.catch(function (error) {
-                        log('Автовозобновление воспроизведения отклонено', error);
-                    });
-                }
-            }
+            if (active) active.switching = false;
+            log('Новый HLS-поток загружен для аудиодорожки', index);
         };
 
-        video.addEventListener('loadedmetadata', onMetadata);
+        video.addEventListener('loadedmetadata', active.switchMetadataHandler);
+
         try {
-            video.pause();
-            video.src = url;
-            video.load();
+            Lampa.PlayerVideo.url(url);
         } catch (e) {
-            video.removeEventListener('loadedmetadata', onMetadata);
+            video.removeEventListener('loadedmetadata', active.switchMetadataHandler);
+            active.switchMetadataHandler = null;
             active.switching = false;
-            log('Не удалось переключить поток', e);
+            log('Не удалось переключить поток через Lampa.PlayerVideo.url', e);
         }
 
         log('Переключение на аудиодорожку', index, url);
@@ -161,9 +161,9 @@
                 get: function () {
                     return !!active && active.currentAudio === index;
                 },
-                set: function () {
-                    // Состояние выбора обновляет PlayerPanel; запуск потока
-                    // выполняется отдельно через onSelect.
+                set: function (value) {
+                    // PlayerPanel устанавливает enabled=true для выбранной дорожки.
+                    if (value && active) active.currentAudio = index;
                 }
             });
 
