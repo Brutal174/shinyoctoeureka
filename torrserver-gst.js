@@ -83,6 +83,47 @@
         }
     }
 
+    function diagnoseAudioTracks() {
+        var video = videoElement();
+        var lampaTracks = null;
+        var avplayTracks = null;
+
+        try {
+            if (video) lampaTracks = video.audioTracks;
+        } catch (e) {
+            lampaTracks = 'ERROR: ' + String(e);
+        }
+
+        try {
+            if (window.webapis && webapis.avplay &&
+                typeof webapis.avplay.getTotalTrackInfo === 'function') {
+                avplayTracks = webapis.avplay.getTotalTrackInfo();
+            } else {
+                avplayTracks = 'AVPlay API недоступен';
+            }
+        } catch (e) {
+            avplayTracks = 'ERROR: ' + String(e);
+        }
+
+        log('Диагностика аудиодорожек Lampa video.audioTracks:', lampaTracks);
+        log('Диагностика аудиодорожек Samsung AVPlay getTotalTrackInfo:', avplayTracks);
+
+        var summary = [];
+        if (Array.isArray(avplayTracks)) {
+            avplayTracks.forEach(function (track) {
+                if (track && String(track.type || '').toLowerCase() === 'audio') {
+                    summary.push('audio#' + track.index +
+                        (track.extra_info ? ' ' + track.extra_info : ''));
+                }
+            });
+        }
+
+        if (Lampa.Notice && Lampa.Notice.show) {
+            Lampa.Notice.show('GST AVPlay: ' +
+                (summary.length ? summary.join(' | ') : 'аудиодорожки не обнаружены; подробности в консоли'));
+        }
+    }
+
     function switchAudio(index) {
         if (!active || !active.ready || active.fallbackUsed) return;
 
@@ -246,6 +287,7 @@
         active.onReady = function () {
             if (!active) return;
             active.ready = true;
+            diagnoseAudioTracks();
             if (active.audioList) publishTracks(active.audioList);
         };
 
