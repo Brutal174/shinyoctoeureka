@@ -193,12 +193,33 @@
         Lampa.PlayerVideo.listener.follow('loadeddata', active.onSwitchLoadedData);
 
         try {
+            log('Вызов Lampa.PlayerVideo.url для нового HLS:', url);
             Lampa.PlayerVideo.url(url);
+
+            var afterUrlVideo = videoElement();
+            var afterUrlSrc = '';
+            var afterUrlReadyState = '';
+            try {
+                afterUrlSrc = afterUrlVideo && afterUrlVideo.src ? afterUrlVideo.src : '(src недоступен)';
+                afterUrlReadyState = afterUrlVideo && typeof afterUrlVideo.readyState !== 'undefined'
+                    ? afterUrlVideo.readyState : '(readyState недоступен)';
+            } catch (inspectError) {
+                afterUrlSrc = 'ошибка чтения video: ' + String(inspectError);
+            }
+            log('Сразу после PlayerVideo.url: video.src =', afterUrlSrc,
+                '; readyState =', afterUrlReadyState);
+            try {
+                if (window.webapis && webapis.avplay && typeof webapis.avplay.getState === 'function') {
+                    log('Состояние AVPlay сразу после PlayerVideo.url:', webapis.avplay.getState());
+                }
+            } catch (stateError) {
+                log('Не удалось прочитать состояние AVPlay после url:', stateError);
+            }
         } catch (e) {
             Lampa.PlayerVideo.listener.remove('loadeddata', active.onSwitchLoadedData);
             active.onSwitchLoadedData = null;
             active.switching = false;
-            log('Не удалось переключить поток через Lampa.PlayerVideo.url', e);
+            log('Исключение при Lampa.PlayerVideo.url:', e);
         }
 
         log('Переключение на аудиодорожку', index, url);
@@ -336,7 +357,14 @@
             var video = videoElement();
             if (!video) return;
 
-            log('Ошибка GStreamer-потока; возвращаю исходный поток', event);
+            log('СОБЫТИЕ ERROR от PlayerVideo при переключении GStreamer:', event);
+            try {
+                if (window.webapis && webapis.avplay && typeof webapis.avplay.getState === 'function') {
+                    log('Состояние AVPlay в обработчике ERROR:', webapis.avplay.getState());
+                }
+            } catch (stateError) {
+                log('Ошибка чтения состояния AVPlay в обработчике ERROR:', stateError);
+            }
             if (Lampa.Notice && Lampa.Notice.show) {
                 Lampa.Notice.show('GST: ошибка нового потока, возврат к исходному');
             }
